@@ -1,71 +1,68 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from typing import List, Dict
-import random
+import httpx
 import uuid
+import random
 
-app = FastAPI(title="Blackjack API - Player & RAM Storage")
+app = FastAPI()
+games = {} # Stockage en RAM
 
-# --- Stockage en RAM (Dictionnaire global) ---
-games: Dict[str, dict] = {}
+# URL du service croupier (nom du service dans docker-compose)
+DEALER_SERVICE_URL = "http://croupier:8000/dealer/play"
 
-# --- Logique des cartes ---
-def get_random_card():
+def get_card():
     return random.choice([2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10, 11])
 
-def calculate_score(hand: List[int]) -> int:
+def get_score(hand):
     score = sum(hand)
     while score > 21 and 11 in hand:
-        hand.remove(11)
-        hand.append(1)
-        score = sum(hand)
+        score -= 10
     return score
 
-# --- Endpoints Joueur ---
-
 @app.post("/game/start")
-def start_game():
-    """Initialise une partie et pioche 2 cartes pour le joueur."""
+def start():
     game_id = str(uuid.uuid4())
-    initial_hand = [get_random_card(), get_random_card()]
-    
     games[game_id] = {
-        "player_hand": initial_hand,
-        "is_over": False
+        "player_hand": [get_card(), get_card()],
+        "dealer_hand": [get_card()], # Le croupier montre une carte
+        "status": "playing"
     }
+    return {"game_id": game_id, "state": games[game_id]}
+
+@app.post("/game/{game_id}/hit")
+def hit(game_id: str):
+    if game_id not in games or games[game_id]["status"] != "playing":
+        raise HTTPException(status_code=400, detail="Partie invalide")
     
-    return {
-        "game_id": game_id,
-        "hand": initial_hand,
-        "score": calculate_score(initial_hand),
-        "message": "Partie démarrée ! Utilisez /game/hit pour piocher."
-    }
-
-@app.post("/game/hit/{game_id}")
-def player_hit(game_id: str):
-    """Le joueur pioche une nouvelle carte."""
-    if game_id not in games:
-        raise HTTPException(status_code=404, detail="Partie non trouvée.")
+    games[game_id]["player_hand"].append(get_card())
+    if get_score(games[game_id]["player_hand"]) > 21:
+        games[game_id]["status"] = "BUST - Dealer wins"
     
-    game = games[game_id]
+    return games[game_id]
+
+@app.post("/game/{game_id}/stand")
+async def stand(game_id: str):
+    if game_id not in games or games[game_id]["status"] != "playing":
+        raise HTTPException(status_code=400, detail="Partie invalide")
+
+    # On appelle le service Croupier pour qu'il finisse sa main
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            DEALER_SERVICE_URL, 
+            json={"current_hand": games[game_id]["dealer_hand"]}
+        )
     
-    if game["is_over"]:
-        return {"message": "La partie est déjà terminée.", "hand": game["player_hand"]}
+    dealer_result = response.json()
+    games[game_id]["dealer_hand"] = dealer_result["hand"]
+    
+    p_score = get_score(games[game_id]["player_hand"])
+    d_score = dealer_result["score"]
 
-    # Piocher une carte
-    new_card = get_random_card()
-    game["player_hand"].append(new_card)
-    score = calculate_score(game["player_hand"])
+    # Logique de victoire
+    if d_score > 21 or p_score > d_score:
+        games[game_id]["status"] = "Player WINS!"
+    elif d_score > p_score:
+        games[game_id]["status"] = "Dealer WINS!"
+    else:
+        games[game_id]["status"] = "DRAW (Push)"
 
-    if score > 21:
-        game["is_over"] = True
-        return {"hand": game["player_hand"], "score": score, "status": "Bust! Vous avez dépassé 21."}
-
-    return {"hand": game["player_hand"], "score": score, "status": "Voulez-vous encore piocher ?"}
-
-@app.get("/game/status/{game_id}")
-def get_status(game_id: str):
-    """Consulter l'état actuel de la main en RAM."""
-    if game_id not in games:
-        raise HTTPException(status_code=404, detail="Partie introuvable.")
     return games[game_id]

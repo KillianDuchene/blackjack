@@ -1,0 +1,12 @@
+services:
+  croupier:
+    build: ./logique/Croupier
+    ports:
+      - "8001:8000"
+
+  joueur:
+    build: ./logique/Joueur
+    ports:
+      - "8000:8000"
+    depends_on:
+      - croupier

@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "BlackJack",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

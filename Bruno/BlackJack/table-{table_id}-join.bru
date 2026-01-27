@@ -1,16 +1,15 @@
 meta {
-  name: hit
+  name: /table/{table_id}/join
   type: http
   seq: 2
 }
 
 post {
-  url: http://localhost:8000/game/id/hit
+  url: http://localhost:8000/table/{table_id}/join
   body: none
   auth: inherit
 }
 
 settings {
   encodeUrl: true
-  timeout: 0
 }

@@ -1,0 +1,16 @@
+meta {
+  name: /table/{table_id}/{player_id}/stand
+  type: http
+  seq: 5
+}
+
+post {
+  url: http://localhost:8000/table/{table_id}/{player_id}/stand
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

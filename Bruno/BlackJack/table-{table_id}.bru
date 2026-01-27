@@ -1,0 +1,15 @@
+meta {
+  name: /table/{table_id}
+  type: http
+  seq: 6
+}
+
+post {
+  url: http://localhost:8000/table/{table_id}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+}
